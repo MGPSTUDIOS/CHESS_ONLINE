@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chess Pro — THE MGP v1.2.2</title>
+    <link rel="stylesheet" href="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <style>
+        :root { --accent: #00ff88; --danger: #ff3366; --glass: rgba(255, 255, 255, 0.1); --glass-border: rgba(255, 255, 255, 0.2); }
+        body { font-family: 'Montserrat', sans-serif; margin: 0; min-height: 100vh; display: flex; justify-content: center; align-items: center; background: #0f1115; color: white; overflow-x: hidden; }
+
+        .logo-mgp { position: fixed; bottom: 15px; right: 15px; background: var(--glass); padding: 5px 12px; border-radius: 8px; border: 1px solid var(--glass-border); font-size: 0.8em; font-weight: 900; letter-spacing: 1px; color: var(--accent); opacity: 0.8; z-index: 2000; }
+        .version-tag { font-size: 0.7em; opacity: 0.6; margin-left: 5px; color: #fff; }
+
+        .app-container { display: none; gap: 30px; padding: 20px; justify-content: center; align-items: center; }
+        .layout-pc { flex-direction: row; }
+        .layout-mobile { flex-direction: column; width: 100%; }
+        .layout-pc #myBoard { width: 550px; }
+        .layout-mobile #myBoard { width: 92vw; max-width: 450px; }
+
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); backdrop-filter: blur(25px); z-index: 1000; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+        .nick-input { background: rgba(255,255,255,0.1); border: 1px solid var(--glass-border); padding: 15px; border-radius: 12px; color: white; font-size: 1.1em; text-align: center; width: 280px; margin-bottom: 15px; outline: none; }
+        
+        .menu-btn { width: 310px; padding: 18px; margin: 8px; border: 1px solid var(--glass-border); border-radius: 15px; background: var(--glass); color: white; font-weight: bold; cursor: pointer; transition: 0.3s; text-transform: uppercase; outline: none; }
+        .menu-btn:hover:not(:disabled) { background: var(--accent); color: black; transform: translateY(-2px); }
+        
+        /* СТИЛЬ ДЛЯ ВЫБРАННОЙ ПЛАТФОРМЫ */
+        .active-platform { 
+            border-color: var(--accent) !important; 
+            background: rgba(0, 255, 136, 0.2) !important; 
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3);
+            color: var(--accent) !important;
+        }
+
+        .sidebar { background: rgba(0,0,0,0.3); padding: 25px; border-radius: 20px; backdrop-filter: blur(10px); border: 1px solid var(--glass-border); display: flex; flex-direction: column; gap: 15px; }
+        #history { flex-grow: 1; background: rgba(0,0,0,0.2); border-radius: 10px; padding: 10px; overflow-y: auto; font-family: monospace; }
+        .highlight-selected { background-color: rgba(0, 255, 136, 0.4) !important; }
+    </style>
+</head>
+<body>
+
+<div class="logo-mgp">THE MGP <span class="version-tag">v1.2.2</span></div>
+
+<div id="main-menu" class="overlay">
+    <h1 style="font-size: 3em; font-weight: 900; margin-bottom: 20px;">CHESS PRO</h1>
+    <input type="text" id="nickname" class="nick-input" placeholder="Твой никнейм..." maxlength="12">
+    
+    <div style="display: flex; gap: 10px; margin-bottom: 20px;">
+        <button id="btn-pc" class="menu-btn active-platform" style="width: 150px;" onclick="setPlatform('pc')">💻 ПК</button>
+        <button id="btn-mobile" class="menu-btn" style="width: 150px;" onclick="setPlatform('mobile')">📱 ТЕЛ</button>
+    </div>
+
+    <button class="menu-btn" onclick="startGame('local')">Два игрока 👥</button>
+    <button class="menu-btn" onclick="startGame('bot')">Против Бота 🤖</button>
+    
+    <hr style="width: 280px; border: 0; border-top: 1px solid rgba(255,255,255,0.1); margin: 15px;">
+    
+    <button class="menu-btn" style="border-color: var(--accent);" onclick="openCreateLobby()">Создать Лобби 🏠</button>
+    <button class="menu-btn" onclick="openJoinLobby()">Присоединиться 🔑</button>
+</div>
+
+<div id="lobby-create-screen" class="overlay" style="display: none;">
+    <h2>Лобби <span id="my-nick-display" style="color: var(--accent);"></span></h2>
+    <div id="wait-msg">Ожидание друга...</div>
+    <div id="guest-found" style="display: none; margin-bottom: 20px;">
+        <span style="font-size: 1.4em;">Зашёл: <b id="guest-name" style="color: var(--accent);"></b></span>
+    </div>
+    <button id="start-btn" class="menu-btn" style="display: none;" onclick="startLobby()">НАЧАТЬ ИГРУ</button>
+    <button class="menu-btn" style="background: var(--danger);" onclick="location.reload()">Отмена</button>
+</div>
+
+<div id="lobby-join-screen" class="overlay" style="display: none;">
+    <h2>Войти к другу</h2>
+    <input type="text" id="host-nickname-input" class="nick-input" placeholder="Ник друга...">
+    <button class="menu-btn" onclick="joinLobby()">Войти</button>
+    <button class="menu-btn" style="background: var(--danger);" onclick="openMainMenu()">Назад</button>
+</div>
+
+<div class="app-container layout-pc" id="game-ui">
+    <div id="myBoard"></div>
+    <div class="sidebar">
+        <div id="status" style="font-size: 1.2em; font-weight: bold; color: var(--accent); text-align: center;">Ход Белых</div>
+        <div id="opp-info" style="text-align: center; color: #aaa;">...</div>
+        <div id="history"></div>
+        <button class="menu-btn" style="width: 100%; margin: 0; background: var(--danger);" onclick="location.reload()">Выйти</button>
+    </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://code.jquery.com/jquery-3.5.1.min.js"></script>
+<script src="https://unpkg.com/@chrisoakman/chessboardjs@1.0.0/dist/chessboard-1.0.0.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+
+<script>
+    var board = null, game = new Chess(), socket = io();
+    var currentMode = 'local', playerRole = null, currentRoom = null, selectedSquare = null;
+
+    // --- ИСПРАВЛЕННАЯ ФУНКЦИЯ ВЫБОРА ПЛАТФОРМЫ ---
+    function setPlatform(type) {
+        // Переключаем классы в интерфейсе игры
+        $('#game-ui').toggleClass('layout-pc', type === 'pc').toggleClass('layout-mobile', type === 'mobile');
+        
+        // Визуальное выделение кнопок
+        $('.menu-btn').removeClass('active-platform'); // Снимаем выделение со всех
+        if (type === 'pc') {
+            $('#btn-pc').addClass('active-platform');
+        } else {
+            $('#btn-mobile').addClass('active-platform');
+        }
+
+        // Обновляем размер доски, если она уже создана
+        if (board) board.resize();
+    }
+
+    socket.on('gameInit', (data) => {
+        playerRole = data.role;
+        currentRoom = data.roomId;
+        currentMode = 'online';
+        game = new Chess(); 
+        $('.overlay').hide();
+        $('#game-ui').css('display', 'flex').hide().fadeIn();
+        $('#opp-info').text("Противник: " + data.opponent);
+        if (playerRole === 'b') board.orientation('black');
+        else board.orientation('white');
+        board.start(); 
+        setTimeout(() => { board.resize(); }, 100);
+    });
+
+    function openCreateLobby() {
+        const nick = $('#nickname').val() || "Игрок" + Math.floor(Math.random()*1000);
+        $('#nickname').val(nick);
+        $('#my-nick-display').text(nick);
+        $('#main-menu').hide();
+        $('#lobby-create-screen').show();
+        socket.emit('createLobby', nick);
+    }
+    socket.on('playerJoined', (guestName) => {
+        $('#wait-msg').hide();
+        $('#guest-found').show();
+        $('#guest-name').text(guestName);
+        $('#start-btn').show();
+    });
+    function startLobby() { socket.emit('startLobbyGame', $('#nickname').val()); }
+    function openJoinLobby() { $('#main-menu').hide(); $('#lobby-join-screen').show(); }
+    function joinLobby() {
+        socket.emit('joinLobby', { hostNickname: $('#host-nickname-input').val(), myNickname: $('#nickname').val() || "Гость" });
+    }
+    socket.on('joinedSuccess', (hostNick) => {
+        $('#lobby-join-screen h2').text('Ждем старта от ' + hostNick);
+        $('#lobby-join-screen input, #lobby-join-screen button:first').hide();
+    });
+
+    function startGame(mode) {
+        currentMode = mode;
+        game = new Chess();
+        $('#main-menu').hide();
+        $('#game-ui').css('display', 'flex').hide().fadeIn();
+        board.start();
+        setTimeout(() => { board.resize(); }, 100);
+    }
+
+    function onSquareClick(square) {
+        if (game.game_over()) return;
+        if (currentMode === 'online' && game.turn() !== playerRole) return;
+        if (currentMode === 'bot' && game.turn() === 'b') return;
+
+        if (selectedSquare) {
+            var move = game.move({ from: selectedSquare, to: square, promotion: 'q' });
+            if (move) {
+                if (currentMode === 'online') socket.emit('move', { roomId: currentRoom, move: move.san });
+                board.position(game.fen());
+                selectedSquare = null;
+                removeHighlights();
+                updateUI();
+                if (!checkGameOver() && currentMode === 'bot') setTimeout(makeBotMove, 600);
+                return;
+            }
+        }
+        var piece = game.get(square);
+        if (piece && piece.color === game.turn()) {
+            removeHighlights();
+            selectedSquare = square;
+            $(`.square-${square}`).addClass('highlight-selected');
+            game.moves({ square: square, verbose: true }).forEach(m => $(`.square-${m.to}`).addClass('highlight-selected'));
+        } else {
+            selectedSquare = null;
+            removeHighlights();
+        }
+    }
+
+    socket.on('move', (move) => { game.move(move); board.position(game.fen()); updateUI(); checkGameOver(); });
+
+    function makeBotMove() {
+        var moves = game.moves();
+        if (moves.length > 0) {
+            game.move(moves[Math.floor(Math.random() * moves.length)]);
+            board.position(game.fen());
+            updateUI();
+            checkGameOver();
+        }
+    }
+    function updateUI() {
+        $('#status').text(game.turn() === 'w' ? "Ход Белых" : "Ход Черных");
+        $('#history').text(game.history().join(', '));
+    }
+    function checkGameOver() {
+        if (game.game_over()) { alert("Конец игры!"); location.reload(); return true; }
+        return false;
+    }
+    function removeHighlights() { $('.square-55d63').removeClass('highlight-selected'); }
+    function openMainMenu() { $('.overlay').hide(); $('#main-menu').show(); }
+
+    board = Chessboard('myBoard', { 
+        position: 'start', 
+        draggable: false, 
+        pieceTheme: 'https://lichess1.org/assets/piece/cburnett/{piece}.svg' 
+    });
+    $('#myBoard').on('click', '.square-55d63', function() { onSquareClick($(this).attr('data-square')); });
+</script>
+</body>
+</html>
